@@ -63,6 +63,16 @@
       "sha256": "2ecab07edc7dc69fa67060f1e9ccd093fbf968aeb7d55ce0b02b2bacaceab21a"
     },
     {
+      "key": "steam",
+      "name": "Steam games",
+      "version": "1.0.0",
+      "api": 1,
+      "about": "Player counts of your Steam games, and a push when a game gets new reviews. Follow several games by their Steam app ID.",
+      "file": "modules/steam.lua",
+      "size": 13673,
+      "sha256": "eedba15ebadaba52e05cefa74da83bbfb24483a3ec3e610f9076034d55f3e2c7"
+    },
+    {
       "key": "waste",
       "name": "Waste collection",
       "version": "1.0.0",
