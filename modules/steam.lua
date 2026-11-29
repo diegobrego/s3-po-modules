@@ -13,11 +13,14 @@
 --            (once per game, when the games list gives no name)
 --
 -- Reviews already there when a game is added are not pushed: only the ones written after.
+--
+-- On the round display each game gets a card with its players over the last 24 hours;
+-- pushes about a game open its card.
 
 local M = {
   key = "steam",
   name = "Steam games",
-  version = "1.0.0",
+  version = "1.1.0",
   about = "Player counts of your Steam games, and a push when a game gets new reviews. Follow several games by their Steam app ID.",
   order = 44,
   every = 15,
@@ -177,6 +180,43 @@ local function buttons(id)
   return { { "Reviews", url = "https://store.steampowered.com/app/" .. id .. "/#app_reviews_hash" }, { "Players", cmd = "steam" } }
 end
 
+-- Minutes since 2026-01-01, local time: for the 24-hour player history.
+local function minuteNow()
+  local h, m = nowText():match("(%d+):(%d+)$")
+  return daysBetween("2026-01-01", today()) * 1440 + (tonumber(h) or 0) * 60 + (tonumber(m) or 0)
+end
+
+-- One sample per check (at most one per 10 minutes), the last 24 hours.
+local function sample(g, n)
+  local now = minuteNow()
+  g.h = g.h or {}
+  local last = g.h[#g.h]
+  if last and now - last[1] < 10 and now >= last[1] then last[2] = n
+  else g.h[#g.h + 1] = { now, n } end
+  local keep = {}
+  for _, p in ipairs(g.h) do
+    if now - p[1] <= 1440 and now >= p[1] then keep[#keep + 1] = p end
+  end
+  g.h = keep
+end
+
+local function card(game, g, name)
+  local pts, hi, lo = {}, nil, nil
+  for _, p in ipairs(g.h or {}) do
+    pts[#pts + 1] = p[2]
+    hi = math.max(hi or p[2], p[2])
+    lo = math.min(lo or p[2], p[2])
+  end
+  local span = #pts > 0 and (minuteNow() - g.h[1][1]) or 0
+  local from = span >= 1380 and "24 h ago" or span >= 60 and (math.floor(span / 60) .. " h ago") or ""
+  local caption = "playing now"
+  if g.summary then caption = caption .. " · " .. math.floor(g.summary.pos * 100 / g.summary.total + 0.5) .. " % positive" end
+  return { id = game.id, kind = "chart", title = name, value = g.players and fmt(g.players) or "?", caption = caption,
+           points = pts, from = from, to = from ~= "" and "now" or "",
+           foot = hi and ((span >= 1380 and "24 h" or "so far") .. ": " .. fmt(lo) .. " to " .. fmt(hi)) or "",
+           icon = "video_game", color = "blue" }
+end
+
 -- New reviews of one game. Returns how many were pushed, or nil and why it failed.
 local function checkReviews(game, g, name)
   local list, summary = fetchReviews(game.id)
@@ -197,19 +237,19 @@ local function checkReviews(game, g, name)
     for _, r in ipairs(fresh) do
       local lang = (r.lang ~= "" and r.lang ~= "english") and (", in " .. (LANGS[r.lang] or r.lang)) or ""
       local body = r.text ~= "" and ("\n\"" .. excerpt(r.text, 280) .. "\"") or ""
-      notify((r.up and "Positive" or "Negative") .. " review for " .. name,
-             (r.up and "Recommended" or "Not recommended") .. " · " .. hours(r) .. lang .. body .. now,
-             r.up and "thumbsup" or "thumbsdown", buttons(game.id))
+      notify{ title = (r.up and "Positive" or "Negative") .. " review for " .. name,
+              message = (r.up and "Recommended" or "Not recommended") .. " · " .. hours(r) .. lang .. body .. now,
+              tag = r.up and "thumbsup" or "thumbsdown", buttons = buttons(game.id), card = game.id }
     end
   else
     local up = 0
     for _, r in ipairs(fresh) do up = up + (r.up and 1 or 0) end
     local latest = fresh[#fresh]
     local many = #fresh >= #list and (#fresh .. "+") or tostring(#fresh)
-    notify(many .. " new reviews for " .. name,
-           up .. " recommended, " .. (#fresh - up) .. " not recommended" ..
-           (latest.text ~= "" and ("\nLatest: \"" .. excerpt(latest.text, 200) .. "\"") or "") .. now,
-           up >= #fresh - up and "thumbsup" or "thumbsdown", buttons(game.id))
+    notify{ title = many .. " new reviews for " .. name,
+            message = up .. " recommended, " .. (#fresh - up) .. " not recommended" ..
+                      (latest.text ~= "" and ("\nLatest: \"" .. excerpt(latest.text, 200) .. "\"") or "") .. now,
+            tag = up >= #fresh - up and "thumbsup" or "thumbsdown", buttons = buttons(game.id), card = game.id }
   end
   return #fresh
 end
@@ -254,7 +294,7 @@ function M.check()
   local st = recall() or {}
   st.g = st.g or {}
   local counts, problems, newReviews = {}, {}, 0
-  local listed = {}
+  local listed, cards = {}, {}
 
   for _, game in ipairs(list) do
     listed[game.id] = true
@@ -267,17 +307,18 @@ function M.check()
       g.players, g.at = n, nowText()
       if g.day ~= today() then g.day, g.dayPeak = today(), 0 end
       g.dayPeak = math.max(g.dayPeak or 0, n)
+      sample(g, n)
       if g.peak and n > g.peak and cfg.record and n >= 100 and g.recordDay ~= today() and g.since ~= today() then
-        notify(name .. ": " .. fmt(n) .. " players, a new record",
-               "The most since S3-PO started watching it (before: " .. fmt(g.peak) .. ", " .. (g.peakAt or "?") .. ").",
-               "chart_with_upwards_trend", buttons(game.id))
+        notify{ title = name .. ": " .. fmt(n) .. " players, a new record",
+                message = "The most since S3-PO started watching it (before: " .. fmt(g.peak) .. ", " .. (g.peakAt or "?") .. ").",
+                tag = "chart_with_upwards_trend", buttons = buttons(game.id), card = game.id }
         g.recordDay = today()
       end
       if not g.peak or n > g.peak then g.peak, g.peakAt = n, nowText() end
       if game.above then
         if n > game.above and not g.aboveSent then
-          notify(name .. ": more than " .. fmt(game.above) .. " playing", fmt(n) .. " players right now.",
-                 "chart_with_upwards_trend", buttons(game.id))
+          notify{ title = name .. ": more than " .. fmt(game.above) .. " playing", message = fmt(n) .. " players right now.",
+                  tag = "chart_with_upwards_trend", buttons = buttons(game.id), card = game.id }
           g.aboveSent = true
         elseif g.aboveSent and n < game.above * 0.9 then
           g.aboveSent = false   -- well below again: the next rise is told again
@@ -293,7 +334,9 @@ function M.check()
       if pushed then newReviews = newReviews + pushed
       else problems[#problems + 1] = name .. ": " .. why end
     end
+    cards[#cards + 1] = card(game, g, name)
   end
+  if screen then screen(#cards > 0 and cards or nil) end   -- the round display (firmware 0.5+)
 
   for id in pairs(st.g) do
     if not listed[id] then st.g[id] = nil end   -- no longer followed
