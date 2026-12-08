@@ -43,12 +43,12 @@ local function sandbox(file, values)
     rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select, setmetatable = setmetatable,
     getmetatable = getmetatable, tonumber = tonumber, tostring = tostring, type = type, xpcall = xpcall,
     string = string, table = table, math = math, utf8 = utf8, coroutine = coroutine,
-    s3po = { version = "validator", api = 1, url = "http://s3po.local" },
+    s3po = { version = "validator", api = 2, url = "http://s3po.local" },
   }
   local function onlyInCheck(name)
     return function() error(name .. "() works only inside check() or a command", 2) end
   end
-  for _, name in ipairs({ "notify", "isNew", "remember", "blink" }) do env[name] = onlyInCheck(name) end
+  for _, name in ipairs({ "notify", "isNew", "remember", "saveFile", "blink" }) do env[name] = onlyInCheck(name) end
   env.status, env.log, env._log = function() end, function() end, function() end
   env.firstCheck = function() return true end
   env.recall = function() return nil end
@@ -101,7 +101,7 @@ for _, path in ipairs(arg) do
     if type(M.name) ~= "string" or M.name == "" then fail(file, "`name` is missing") end
     if type(M.version) ~= "string" or not M.version:match("^%d+%.%d+") then fail(file, "`version` must look like \"1.0.0\"") end
     if type(M.about) ~= "string" or M.about == "" then fail(file, "`about` is missing (one sentence for the store)") end
-    if (M.api or 1) > 1 then fail(file, "`api` is newer than this validator knows") end
+    if (M.api or 1) > 2 then fail(file, "`api` is newer than this validator knows") end
     if type(M.check) ~= "function" then fail(file, "there is no check function") end
     for _, f in ipairs({ "every", "minEvery", "order" }) do
       if M[f] ~= nil and math.type(M[f]) ~= "integer" then fail(file, "`" .. f .. "` must be a whole number") end
