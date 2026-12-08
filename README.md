@@ -14,6 +14,7 @@ Each module is one Lua script. S3-PO lists this catalog on its **Modules** page;
 | **Zelda concerts** (`zelda`) | A push when the Zelda 40th Anniversary Concert tour adds a date in your countries, and when its tickets change |
 | **Nintendo Store stock** (`nstore`) | Watches a product on the Nintendo Store (set up for the Zelda Edition Pro Controller) and pushes, loudly, the moment it can be bought. Also tells you when the store opens a waiting room |
 | **Crypto price** (`crypto`) | Watches a coin on CoinGecko (bitcoin, ethereum, ... or BTC, ETH) and pushes when it rises above or falls below your thresholds, or moves a lot in 24 hours |
+| **Birthdays** (`birthday`) | A birthday list you keep from your phone (`birthday Anna 24.03.1990`), with a reminder a week before and one on the day |
 | **Hello world (example)** (`hello`) | For module writers: a daily greeting, a check counter and a dice command, with every part of the API explained in comments. Arrives switched off |
 
 ## Installing a module
