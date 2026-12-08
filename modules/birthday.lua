@@ -14,7 +14,8 @@
 -- The list lives in S3-PO's flash (remember/recall), so it survives restarts and updates.
 --
 -- CSV for editing on a PC: the module page has the list as birthdays.csv (Download), with
--- the columns Name;Day;Month;Year (year optional), kept in step with every change. Edit
+-- the columns Name;Day;Month;Year (year optional; 0 or a year before 1900 also means
+-- unknown), kept in step with every change. Lines starting with # are ignored. Edit
 -- it in Excel, LibreOffice or a text editor and upload it again: the uploaded file
 -- replaces the list. Semicolons and commas both work as separators, and a column
 -- "Date" with 24.03.1990 instead of Day/Month/Year too. If a line is wrong, nothing is
@@ -24,7 +25,7 @@
 local M = {
   key = "birthday",
   name = "Birthdays",
-  version = "1.1.0",
+  version = "1.1.1",
   about = "Keeps a list of birthdays you add from your phone (\"birthday Anna 24.03.\") and reminds you a week before and on the day.",
   order = 8,          -- asked before the other modules, so a name in the message can't trigger them
   every = 30,
@@ -52,6 +53,8 @@ local function leap(y) return y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0) end
 
 -- ---------------------------------------------------------------------------
 -- CSV: Name;Day;Month;Year, with a BOM so Excel reads umlauts, sorted by date.
+-- Lines whose name starts with # are ignored, like the example line under the header.
+local EXAMPLE = "# Example (lines starting with # are ignored);24;3;1990"
 local function csvField(s)
   s = tostring(s)
   if s:find('[;,"\r\n]') then return '"' .. s:gsub('"', '""') .. '"' end
@@ -66,7 +69,7 @@ local function toCsv(list)
     if x.d ~= y.d then return x.d < y.d end
     return x.name:lower() < y.name:lower()
   end)
-  local lines = { "\239\187\191Name;Day;Month;Year" }
+  local lines = { "\239\187\191Name;Day;Month;Year", EXAMPLE }
   for _, b in ipairs(sorted) do
     lines[#lines + 1] = csvField(b.name) .. ";" .. b.d .. ";" .. b.m .. ";" .. (b.y or "")
   end
@@ -271,14 +274,16 @@ local function parseCsv(text)
     local f = csvLine(line, sep)
     local name = f[1] or ""
     local rest = trim(table.concat(f, " ", 2))
-    if name ~= "" or rest ~= "" then
+    if (name ~= "" or rest ~= "") and name:sub(1, 1) ~= "#" then
       local d, m, y
       if tonumber(f[2]) and tonumber(f[3]) then                   -- Name;Day;Month;Year
         d, m = math.tointeger(tonumber(f[2])), math.tointeger(tonumber(f[3]))
-        if f[4] and f[4] ~= "" then y = math.tointeger(tonumber(f[4])) or -1 end
+        y = math.tointeger(tonumber(f[4] or ""))
       else                                                       -- Name;24.03.1990
         d, m, y = parseDate(f[2] or "")
       end
+      -- No year, or a placeholder like 0, 1000 or 1604 (as phone contacts use): unknown
+      if y and y < 1900 then y = nil end
       local why
       if n == 1 and not d then why = nil                         -- the header
       elseif name == "" then why = "no name"
@@ -286,7 +291,7 @@ local function parseCsv(text)
       elseif seen[name:lower()] then why = name .. " is in the list twice"
       else why = problem(name, d, m, y) end
       if why then
-        errors[#errors + 1] = "line " .. n .. ": " .. why
+        errors[#errors + 1] = "line " .. n .. (name ~= "" and (" (" .. name .. ")") or "") .. ": " .. why
       elseif d then
         seen[name:lower()] = true
         list[#list + 1] = { name = name, d = d, m = m, y = y }
