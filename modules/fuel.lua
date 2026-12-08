@@ -7,11 +7,15 @@
 --   returns the nearest stations; only the cheapest ones publish a price, the others are
 --   left out. Diesel = DIE, Super 95 = SUP (Austria has no E10).
 -- Since April 2026 both countries allow price increases only once a day, at 12:00.
+--
+-- On the round display (firmware with display support) the module shows three cards:
+-- the cheapest open station, the prices of up to four stations, and the cheapest price
+-- over the last 24 hours.
 
 local M = {
   key = "fuel",
   name = "Fuel prices",
-  version = "1.0.0",
+  version = "1.1.0",
   about = "Fuel prices for Germany (Tankerkönig) and Austria (E-Control), with a push when a station drops to your limit.",
   order = 40,
   every = 10,
@@ -37,6 +41,7 @@ local MAX_STATIONS = 10
 local stations = {}      -- from the last successful check
 local armed = {}         -- station id -> may alert again
 local lastCheck = ""
+local trend               -- { fuel = cfg.type, h = { { minute, cheapest open price }, ... } }, the last 24 h
 
 local function num(v)
   if type(v) == "number" then return v end
@@ -117,15 +122,105 @@ local function fetchAustria(out)
   return true
 end
 
-local function report()
-  if #stations == 0 then return "No prices yet." end
+-- Open stations first, then by price; stations without a price last.
+local function sortedStations()
   local sorted = {}
   for i, s in ipairs(stations) do sorted[i] = s end
   table.sort(sorted, function(a, b)
-    if a.open ~= b.open then return a.open end   -- open stations first
+    if a.open ~= b.open then return a.open end
     if (a.price > 0) ~= (b.price > 0) then return a.price > 0 end
     return a.price < b.price
   end)
+  return sorted
+end
+
+local function cheapest()
+  local best
+  for _, s in ipairs(stations) do
+    if s.open and s.price > 0 and (not best or s.price < best.price) then best = s end
+  end
+  return best
+end
+
+local function minuteNow()
+  local h, m = nowText():match("(%d+):(%d+)$")
+  return daysBetween("2026-01-01", today()) * 1440 + (tonumber(h) or 0) * 60 + (tonumber(m) or 0)
+end
+
+-- The trend of the chosen fuel; starts over when the fuel setting changes.
+local function trendPoints()
+  if trend == nil then trend = recall("trend") or false end   -- read from flash once, on the first check
+  if type(trend) ~= "table" or trend.fuel ~= cfg.type or type(trend.h) ~= "table" then
+    trend = { fuel = cfg.type, h = {} }
+  end
+  return trend.h
+end
+
+-- One sample per check (at most one per 10 minutes), the last 24 hours, kept in flash.
+local function sample(price)
+  local h, now = trendPoints(), minuteNow()
+  local last = h[#h]
+  if last and now - last[1] < 10 and now >= last[1] then last[2] = price
+  else h[#h + 1] = { now, price } end
+  local keep = {}
+  for _, p in ipairs(h) do
+    if now - p[1] <= 1440 and now >= p[1] then keep[#keep + 1] = p end
+  end
+  trend.h = keep
+  remember(trend, "trend")
+end
+
+local function shortName(s)
+  return (s.name:gsub(",.*$", ""))   -- "Turmöl, Kufstein" -> "Turmöl"
+end
+
+-- The module's screen on the round display.
+local function showScreen()
+  if not screen then return end   -- firmware without a display API
+  local limit, best = cfg.limit, cheapest()
+  local function colour(price) return price > 0 and price <= limit and "good" or "accent" end
+  local cards = {}
+
+  if best then
+    cards[#cards + 1] = { id = "best", kind = "big", icon = "fuelpump", title = "Cheapest " .. fuelName(),
+                          value = euro(best.price), caption = best.name .. " (" .. best.country .. ")",
+                          lines = { best.price <= limit and "At or below your limit"
+                                    or string.format("%.3f € above your limit", best.price - limit) },
+                          foot = "Limit " .. euro(limit) .. " · " .. lastCheck, color = colour(best.price) }
+  else
+    cards[#cards + 1] = { id = "best", kind = "big", icon = "fuelpump", title = fuelName(), value = "Closed",
+                          caption = "no open station with a price", foot = lastCheck, color = "grey" }
+  end
+
+  local items = {}
+  for _, s in ipairs(sortedStations()) do
+    if #items >= 4 then break end
+    items[#items + 1] = { s.price > 0 and euro(s.price) or "-", shortName(s),
+                          s.open and s.country or (s.country .. ", closed"), s.open and colour(s.price) or "grey" }
+  end
+  if #items > 0 then cards[#cards + 1] = { id = "prices", kind = "list", title = fuelName(), items = items } end
+
+  local h = trendPoints()
+  if #h >= 2 then
+    local pts, lo, hi = {}, nil, nil
+    for _, p in ipairs(h) do
+      pts[#pts + 1] = p[2]
+      lo, hi = math.min(lo or p[2], p[2]), math.max(hi or p[2], p[2])
+    end
+    local span = minuteNow() - h[1][1]
+    local from = span >= 1380 and "24 h ago" or span >= 60 and (math.floor(span / 60) .. " h ago") or "earlier"
+    cards[#cards + 1] = { id = "trend", kind = "chart", icon = "chart_with_downwards_trend", title = "Cheapest " .. fuelName(),
+                          value = best and euro(best.price) or "-", caption = best and shortName(best) or "",
+                          points = pts, from = from, to = "now",
+                          foot = (span >= 1380 and "24 h" or "so far") .. ": " .. euro(lo) .. " to " .. euro(hi),
+                          color = "blue" }
+  end
+  screen(cards)
+end
+
+local function report()
+  if #stations == 0 then return "No prices yet." end
+  local sorted = sortedStations()
   local lines = { fuelName() .. ", limit " .. euro(cfg.limit) .. " (" .. lastCheck .. ")" }
   local de, at = false, false
   for _, s in ipairs(sorted) do
@@ -164,9 +259,9 @@ function M.check()
     if armed[s.id] == nil then armed[s.id] = true end
     if s.price > 0 then
       if s.open and s.price <= limit and armed[s.id] then
-        notify(fuelName() .. " " .. euro(s.price) .. " at " .. s.name .. " (" .. s.country .. ")",
-               "At or below your limit of " .. euro(limit) .. ".", "fuelpump",
-               { { "Navigate", url = mapsUrl(s) }, { "All prices", cmd = "fuel" } })
+        notify{ title = fuelName() .. " " .. euro(s.price) .. " at " .. s.name .. " (" .. s.country .. ")",
+                message = "At or below your limit of " .. euro(limit) .. ".", tag = "fuelpump",
+                buttons = { { "Navigate", url = mapsUrl(s) }, { "All prices", cmd = "fuel" } }, card = "prices" }
         armed[s.id] = false
         alerts = alerts + 1
       elseif s.price >= limit + REARM then
@@ -176,10 +271,10 @@ function M.check()
   end
   if alerts > 0 then blink(2) end
 
-  local best
-  for _, s in ipairs(stations) do
-    if s.open and s.price > 0 and (not best or s.price < best.price) then best = s end
-  end
+  local best = cheapest()
+  if best then sample(best.price) end
+  showScreen()
+
   local line = best and ("cheapest " .. euro(best.price) .. " at " .. best.name .. " (" .. best.country .. ")")
                     or "no open station"
   if alerts > 0 then line = line .. ", " .. alerts .. " alert" .. (alerts == 1 and "" or "s") end
