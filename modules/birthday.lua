@@ -12,11 +12,19 @@
 -- Someone born on 29 February is remembered on 28 February in other years.
 --
 -- The list lives in S3-PO's flash (remember/recall), so it survives restarts and updates.
+--
+-- CSV for editing on a PC: the module page has the list as birthdays.csv (Download), with
+-- the columns Name;Day;Month;Year (year optional), kept in step with every change. Edit
+-- it in Excel, LibreOffice or a text editor and upload it again: the uploaded file
+-- replaces the list. Semicolons and commas both work as separators, and a column
+-- "Date" with 24.03.1990 instead of Day/Month/Year too. If a line is wrong, nothing is
+-- imported and S3-PO tells you which line.
 
 local M = {
   key = "birthday",
   name = "Birthdays",
-  version = "1.0.0",
+  version = "1.1.0",
+  api = 2,            -- saveFile() and file downloads
   about = "Keeps a list of birthdays you add from your phone (\"birthday Anna 24.03.\") and reminds you a week before and on the day.",
   order = 8,          -- asked before the other modules, so a name in the message can't trigger them
   every = 30,
@@ -26,6 +34,8 @@ local M = {
     { "before", "Early reminder (days before)", 7, range = { 0, 60 }, hint = "0 = no early reminder" },
     { "onday", "Remind on the day", true },
     { "loud", "Loud on the day (priority 4)", false },
+    { "csv", "Birthday list (CSV)", "", file = "birthdays.csv",
+      hint = "Download it, edit it on your PC (Name;Day;Month;Year) and upload it again: it replaces the list" },
   },
 }
 
@@ -38,11 +48,59 @@ local function loadList()
   return type(s) == "table" and type(s.list) == "table" and s.list or {}
 end
 
-local function save(list)
-  remember({ list = list })
+local function leap(y) return y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0) end
+
+-- ---------------------------------------------------------------------------
+-- CSV: Name;Day;Month;Year, with a BOM so Excel reads umlauts, sorted by date.
+local function csvField(s)
+  s = tostring(s)
+  if s:find('[;,"\r\n]') then return '"' .. s:gsub('"', '""') .. '"' end
+  return s
 end
 
-local function leap(y) return y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0) end
+local function toCsv(list)
+  local sorted = {}
+  for _, b in ipairs(list) do sorted[#sorted + 1] = b end
+  table.sort(sorted, function(x, y)
+    if x.m ~= y.m then return x.m < y.m end
+    if x.d ~= y.d then return x.d < y.d end
+    return x.name:lower() < y.name:lower()
+  end)
+  local lines = { "\239\187\191Name;Day;Month;Year" }
+  for _, b in ipairs(sorted) do
+    lines[#lines + 1] = csvField(b.name) .. ";" .. b.d .. ";" .. b.m .. ";" .. (b.y or "")
+  end
+  return table.concat(lines, "\r\n") .. "\r\n"
+end
+
+-- One CSV line into its fields ("a;\"b;c\";d" -> a, b;c, d).
+local function csvLine(line, sep)
+  local out, i, n = {}, 1, #line
+  while i <= n + 1 do
+    if line:sub(i, i) == '"' then
+      local s, j = "", i + 1
+      while j <= n do
+        local c = line:sub(j, j)
+        if c == '"' and line:sub(j + 1, j + 1) == '"' then s, j = s .. '"', j + 2
+        elseif c == '"' then j = j + 1 break
+        else s, j = s .. c, j + 1 end
+      end
+      out[#out + 1] = trim(s)
+      local k = line:find(sep, j, true)
+      i = k and k + 1 or n + 2
+    else
+      local k = line:find(sep, i, true)
+      out[#out + 1] = trim(line:sub(i, k and k - 1 or n))
+      i = k and k + 1 or n + 2
+    end
+  end
+  return out
+end
+
+local function save(list)
+  remember({ list = list })
+  saveFile("csv", toCsv(list))
+end
 
 -- The next date (today or later) of a birthday, as "YYYY-MM-DD", and the year it falls in.
 local function nextDate(b, from)
@@ -123,16 +181,22 @@ local function listText()
   return table.concat(lines, "\n")
 end
 
-local function add(name, d, m, y)
-  if name == "" then return "Whose birthday is it? E.g. \"birthday Anna 24.03.\"" end
+-- What's wrong with a birthday, or nil.
+local function problem(name, d, m, y)
   if #name > 40 then return "That name is too long (40 letters at most)." end
-  if not m or m < 1 or m > 12 or d < 1 or d > MONTH_DAYS[m] then
+  if not (d and m) or m < 1 or m > 12 or d < 1 or d > MONTH_DAYS[m] then
     return "That's not a date I know. Try \"24.03.\", \"24.03.1990\" or \"1990-03-24\"."
   end
   if y and (y < 1900 or y > tonumber(today():sub(1, 4))) then
     return "The year " .. y .. " doesn't look right. Leave it out if you don't know it."
   end
   if y and m == 2 and d == 29 and not leap(y) then return y .. " had no 29 February." end
+end
+
+local function add(name, d, m, y)
+  if name == "" then return "Whose birthday is it? E.g. \"birthday Anna 24.03.\"" end
+  local why = problem(name, d, m, y)
+  if why then return why end
   local list = loadList()
   local i = find(list, name)
   local b = { name = name, d = d, m = m, y = y }
@@ -195,8 +259,80 @@ local function names(items)
   return table.concat(out, ", ", 1, #out - 1) .. " and " .. out[#out]
 end
 
+-- An uploaded CSV: the whole new list, or nil and what's wrong (with the line).
+local function parseCsv(text)
+  text = text:gsub("^\239\187\191", "")
+  local first = text:match("^[^\r\n]*") or ""
+  local sep = first:find(";", 1, true) and ";" or (first:find("\t", 1, true) and "\t" or ",")
+  local list, seen, errors, n = {}, {}, {}, 0
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    n = n + 1
+    line = line:gsub("\r$", "")
+    local f = csvLine(line, sep)
+    local name = f[1] or ""
+    local rest = trim(table.concat(f, " ", 2))
+    if name ~= "" or rest ~= "" then
+      local d, m, y
+      if tonumber(f[2]) and tonumber(f[3]) then                   -- Name;Day;Month;Year
+        d, m = math.tointeger(tonumber(f[2])), math.tointeger(tonumber(f[3]))
+        if f[4] and f[4] ~= "" then y = math.tointeger(tonumber(f[4])) or -1 end
+      else                                                       -- Name;24.03.1990
+        d, m, y = parseDate(f[2] or "")
+      end
+      local why
+      if n == 1 and not d then why = nil                         -- the header
+      elseif name == "" then why = "no name"
+      elseif not d then why = "no date"
+      elseif seen[name:lower()] then why = name .. " is in the list twice"
+      else why = problem(name, d, m, y) end
+      if why then
+        errors[#errors + 1] = "line " .. n .. ": " .. why
+      elseif d then
+        seen[name:lower()] = true
+        list[#list + 1] = { name = name, d = d, m = m, y = y }
+      end
+    end
+  end
+  if #list > 300 then errors[#errors + 1] = "more than 300 birthdays" end
+  if #errors > 0 then return nil, table.concat(errors, "\n", 1, math.min(#errors, 5)) end
+  return list
+end
+
+local imported = nil   -- what the last upload did, pushed by the next check
+
+-- After an upload (or a settings save): take the CSV if it says something new.
+function M.settingsChanged()
+  local text = fileText("csv")
+  if not text then return end
+  local current = loadList()
+  if text == toCsv(current) then return end
+  local list, err = parseCsv(text)
+  if not list then
+    imported = { ok = false, text = err }
+    return
+  end
+  if toCsv(list) == toCsv(current) then
+    saveFile("csv", toCsv(list))   -- same birthdays, tidier file
+    return
+  end
+  save(list)
+  imported = { ok = true, count = #list }
+end
+
 function M.check()
+  if imported then
+    local i = imported
+    imported = nil
+    if i.ok then
+      notify("Birthday list imported", i.count .. (i.count == 1 and " birthday" or " birthdays") ..
+             " from the CSV.", "birthday", { { "All birthdays", cmd = "birthday" } })
+    else
+      notify("Birthday list not imported", "The CSV has a problem, so the list stays as it was:\n" .. i.text,
+             "warning")
+    end
+  end
   local list = loadList()
+  if not fileText("csv") then saveFile("csv", toCsv(list)) end   -- so there is one to download
   if #list == 0 then
     status("no birthdays yet")
     return

@@ -5,12 +5,12 @@
     {
       "key": "birthday",
       "name": "Birthdays",
-      "version": "1.0.0",
-      "api": 1,
+      "version": "1.1.0",
+      "api": 2,
       "about": "Keeps a list of birthdays you add from your phone (\"birthday Anna 24.03.\") and reminds you a week before and on the day.",
       "file": "modules/birthday.lua",
-      "size": 9101,
-      "sha256": "b039a2db41054e771b2310899440eec1426fada2f82ed8b2cae74d1b23f41a80"
+      "size": 14342,
+      "sha256": "c0abc402206148260a9949a4e74064d8bff0df8288f800ec0bdde96280c44420"
     },
     {
       "key": "crypto",

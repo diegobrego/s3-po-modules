@@ -25,7 +25,7 @@ local M = {
   order = 50,                  -- position on the settings page, lower = higher up (default 100)
   startOff = true,             -- optional: switched off until someone turns it on
   sendTo = "both",             -- optional: "main" (default), "second" or "both"
-  api = 1,                     -- optional: the S3-PO API version it needs
+  api = 1,                     -- optional: the S3-PO API version it needs (2 for saveFile and downloads)
   settings = { ... },
 }
 M.commands = { ... }
@@ -54,6 +54,7 @@ Options after the default:
 | `long = true` | a text area (several lines) |
 | `secret = true` | a password field: never shown again on the page (API keys) |
 | `file = true` | a file upload; read it with `fileText("key")`, `cfg.key` says whether there is one |
+| `file = "list.csv"` | the same, and the module page offers the file for download under that name (API 2) |
 
 Setting keys: 1-15 letters and digits. Read them anywhere as `cfg.key`. They are read-only; people change them on the settings page, and S3-PO then calls `M.settingsChanged()` if you have one.
 
@@ -94,6 +95,7 @@ Lua variables outside the functions keep their values between checks (until a re
 | `firstCheck()` | `true` until the module's first successful check. Use it to stay quiet about what already existed. |
 | `remember(value [, name])` / `recall([name])` | Keep a string or a table in flash (tables as JSON). `name` defaults to `"state"`; letters, digits and `_`. `remember(nil, name)` deletes it. |
 | `fileText("key")` | The content of an uploaded file setting, or `nil`. |
+| `saveFile("key", text)` | Replaces the content of a file setting (up to 64 KB), e.g. to keep a list people can download, edit and upload again (see `birthday.lua`). Doesn't call `settingsChanged()`. Needs `api = 2`. |
 | `today([days])` | Local date, `"2026-11-08"`; `today(1)` is tomorrow. |
 | `hour()` | Local hour, 0-23. |
 | `dateLabel("2026-11-08")` | `"Sun 8 Nov"` |
