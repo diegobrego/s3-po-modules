@@ -6,11 +6,11 @@
       "key": "birthday",
       "name": "Birthdays",
       "version": "1.1.0",
-      "api": 2,
+      "api": 1,
       "about": "Keeps a list of birthdays you add from your phone (\"birthday Anna 24.03.\") and reminds you a week before and on the day.",
       "file": "modules/birthday.lua",
-      "size": 14342,
-      "sha256": "c0abc402206148260a9949a4e74064d8bff0df8288f800ec0bdde96280c44420"
+      "size": 14471,
+      "sha256": "2a9a0c0df5f335751172b3ff0538655eee596bd1e291e4cc83325b82e2a1a915"
     },
     {
       "key": "crypto",
@@ -35,22 +35,22 @@
     {
       "key": "oracle",
       "name": "Game Night Oracle",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "about": "Keeps score for your Board Game Night group: briefings with S3-PO's odds, winners with streaks, a monthly recap.",
       "file": "modules/oracle.lua",
-      "size": 19206,
-      "sha256": "1e138a3e767b371d4cff3ad619668818bf87101487dd0516ad25ec3e6c011770"
+      "size": 22652,
+      "sha256": "13b0b8e15528ff2e4befee01d93f54ec51d57edaf34c82b04417b7ecf9ae4619"
     },
     {
       "key": "nights",
       "name": "Game nights",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "about": "A push when a day on your Board Game Night calendar reaches \"Game on\", when it's off again, and a reminder the day before.",
       "file": "modules/nights.lua",
-      "size": 8303,
-      "sha256": "f2eac6f996d23100e95b69207418385ee9a16607956e3e4c31ac847964b83327"
+      "size": 10154,
+      "sha256": "8b67ad4ec6f739d3de000440f1190699cb4abbaabf2a35eb4f8e366b74aca134"
     },
     {
       "key": "hello",
@@ -73,14 +73,24 @@
       "sha256": "2ecab07edc7dc69fa67060f1e9ccd093fbf968aeb7d55ce0b02b2bacaceab21a"
     },
     {
+      "key": "steam",
+      "name": "Steam games",
+      "version": "1.1.0",
+      "api": 1,
+      "about": "Player counts of your Steam games, and a push when a game gets new reviews. Follow several games by their Steam app ID.",
+      "file": "modules/steam.lua",
+      "size": 15752,
+      "sha256": "1822c969f2e7ffa6d6f271368453888c5709108daffc3c31ee33cb7cd8b38dac"
+    },
+    {
       "key": "waste",
       "name": "Waste collection",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "about": "A reminder the evening before a waste pickup, plus notices like recycling centre closures, from an iCal calendar.",
       "file": "modules/waste.lua",
-      "size": 10190,
-      "sha256": "a9c7bea6f0ff549a79a189a2684cb547c346c15e0c1b53ee0aee0cf3f5c02949"
+      "size": 12217,
+      "sha256": "4e1c22f1e823d341dff5788c9b0bdd430405061ec6f7b31b3fc4de58a1ca3dc1"
     },
     {
       "key": "weather",

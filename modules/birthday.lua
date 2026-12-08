@@ -18,13 +18,13 @@
 -- it in Excel, LibreOffice or a text editor and upload it again: the uploaded file
 -- replaces the list. Semicolons and commas both work as separators, and a column
 -- "Date" with 24.03.1990 instead of Day/Month/Year too. If a line is wrong, nothing is
--- imported and S3-PO tells you which line.
+-- imported and S3-PO tells you which line. The download needs firmware 0.3.1; older
+-- firmware can still import an uploaded CSV.
 
 local M = {
   key = "birthday",
   name = "Birthdays",
   version = "1.1.0",
-  api = 2,            -- saveFile() and file downloads
   about = "Keeps a list of birthdays you add from your phone (\"birthday Anna 24.03.\") and reminds you a week before and on the day.",
   order = 8,          -- asked before the other modules, so a name in the message can't trigger them
   every = 30,
@@ -99,7 +99,7 @@ end
 
 local function save(list)
   remember({ list = list })
-  saveFile("csv", toCsv(list))
+  if saveFile then saveFile("csv", toCsv(list)) end   -- firmware 0.3.1+: the CSV to download
 end
 
 -- The next date (today or later) of a birthday, as "YYYY-MM-DD", and the year it falls in.
@@ -312,7 +312,7 @@ function M.settingsChanged()
     return
   end
   if toCsv(list) == toCsv(current) then
-    saveFile("csv", toCsv(list))   -- same birthdays, tidier file
+    if saveFile then saveFile("csv", toCsv(list)) end   -- same birthdays, tidier file
     return
   end
   save(list)
@@ -332,7 +332,7 @@ function M.check()
     end
   end
   local list = loadList()
-  if not fileText("csv") then saveFile("csv", toCsv(list)) end   -- so there is one to download
+  if saveFile and not fileText("csv") then saveFile("csv", toCsv(list)) end   -- so there is one to download
   if #list == 0 then
     status("no birthdays yet")
     return
