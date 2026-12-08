@@ -25,12 +25,12 @@
     {
       "key": "fuel",
       "name": "Fuel prices",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "about": "Fuel prices for Germany (Tankerkönig) and Austria (E-Control), with a push when a station drops to your limit.",
       "file": "modules/fuel.lua",
-      "size": 8532,
-      "sha256": "efc1a2b7c2d99ca08caaa72f15088b5ea04c111fc45d74ecc1f538828557744f"
+      "size": 12585,
+      "sha256": "254d034a7d20c3a08af685a18a3a9f2655c7b578033db0cc6e3ad7a92fdd0c50"
     },
     {
       "key": "oracle",
