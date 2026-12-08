@@ -4,11 +4,13 @@
 --
 -- The site keeps its data in Firestore; its rules let anyone read the calendar and the
 -- players, so the public project id and web API key from the site's js/config.js are enough.
+--
+-- On the round display: a card for each of the next three game nights (or "none planned").
 
 local M = {
   key = "nights",
   name = "Game nights",
-  version = "1.0.0",
+  version = "1.1.0",
   about = "A push when a day on your Board Game Night calendar reaches \"Game on\", when it's off again, and a reminder the day before.",
   order = 10,
   every = 15,
@@ -124,6 +126,45 @@ local function list()
   return table.concat(lines, "\n")
 end
 
+-- Names in lines that fit the round display: about 26 characters each.
+local function nameLines(ids)
+  local lines, line = {}, ""
+  for _, id in ipairs(ids) do
+    local n = nameOf(id)
+    if line ~= "" and #line + #n + 2 > 26 then
+      lines[#lines + 1] = line .. ","
+      line = n
+    else
+      line = line == "" and n or (line .. ", " .. n)
+    end
+  end
+  if line ~= "" then lines[#lines + 1] = line end
+  if #lines > 2 then lines = { lines[1], (lines[2]:gsub(",$", "")) .. " …" } end
+  return lines
+end
+
+local function showScreen()
+  if not screen then return end   -- firmware without a display API
+  local cards = {}
+  for i = 1, math.min(3, #upcoming) do
+    local d = upcoming[i]
+    local days = daysBetween(today(), d.date)
+    local lines = nameLines(d.players)
+    if d.topGame ~= "" then lines[#lines + 1] = "Most voted: " .. d.topGame end
+    cards[#cards + 1] = {
+      id = d.date, kind = "big", icon = "game_die",
+      title = days == 0 and "Game night tonight" or days == 1 and "Game night tomorrow" or ("Game night in " .. days .. " days"),
+      value = dateLabel(d.date), caption = whereWhen(d), lines = lines,
+      foot = #d.players .. " players", color = days <= 1 and "accent" or "purple" }
+  end
+  if #cards == 0 then
+    cards[1] = { id = "none", kind = "big", icon = "game_die", title = "Game nights", value = "None planned",
+                 caption = "in the next " .. cfg.days .. " days", color = "quiet",
+                 lines = { "Game on from " .. cfg.minPlayers .. " players" } }
+  end
+  screen(cards)
+end
+
 M.commands = {
   { "nights", "night, game, spiel", "upcoming game nights", function() return list() end },
 }
@@ -157,19 +198,21 @@ function M.check()
       local k = known[d.date]
       if k == nil then
         if not firstCheck() and cfg.pushNew then
-          notify("Game on: " .. label, whereWhen(d) .. "\n" .. namesOf(d.players) .. " (" .. #d.players .. " players)",
-                 "game_die", buttons())
+          notify{ title = "Game on: " .. label, message = whereWhen(d) .. "\n" .. namesOf(d.players) .. " (" .. #d.players .. " players)",
+                  tag = "game_die", buttons = buttons(), card = d.date }
           pushes = pushes + 1
         end
         known[d.date] = { t = d.time, p = d.place, r = false }
       else
         if cfg.pushChange and (k.t ~= d.time or k.p ~= d.place) then
-          notify("Game night changed: " .. label, "Now " .. whereWhen(d), "game_die", buttons())
+          notify{ title = "Game night changed: " .. label, message = "Now " .. whereWhen(d), tag = "game_die",
+                  buttons = buttons(), card = d.date }
           pushes = pushes + 1
         end
         k.t, k.p = d.time, d.place
         if cfg.remind and d.date == tomorrow and not k.r and hour() >= 12 then
-          notify("Tomorrow: game night", label .. ", " .. whereWhen(d) .. "\n" .. namesOf(d.players), "game_die", buttons())
+          notify{ title = "Tomorrow: game night", message = label .. ", " .. whereWhen(d) .. "\n" .. namesOf(d.players),
+                  tag = "game_die", buttons = buttons(), card = d.date }
           k.r = true
           pushes = pushes + 1
         end
@@ -203,6 +246,7 @@ function M.check()
   end
 
   remember({ days = known })
+  showScreen()
   if pushes > 0 then blink(3) end
   status(#upcoming .. " game night" .. (#upcoming == 1 and "" or "s") .. " ahead" ..
          (pushes > 0 and (", " .. pushes .. " push" .. (pushes == 1 and "" or "es") .. " sent") or ""))

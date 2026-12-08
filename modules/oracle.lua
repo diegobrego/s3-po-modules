@@ -9,11 +9,14 @@
 --   - on the 1st of the month sends a recap of the month before
 --   - answers "oracle" (or "stats", "leaderboard") with this year's table
 -- Win rates follow the site: games without a winner (co-op) don't count against anyone.
+--
+-- On the round display: hall of fame stats, one after the other (leader, table, last game,
+-- streak, most played, totals).
 
 local M = {
   key = "oracle",
   name = "Game Night Oracle",
-  version = "1.0.0",
+  version = "1.1.0",
   about = "Keeps score for your Board Game Night group: briefings with S3-PO's odds, winners with streaks, a monthly recap.",
   order = 15,
   every = 15,
@@ -272,7 +275,8 @@ local function announce(idx)
       end
     end
   end
-  notify(title, msg, "trophy", { { "Leaderboard", cmd = "oracle" }, { "Hall of fame", url = cfg.site } })
+  notify{ title = title, message = msg, tag = "trophy", buttons = { { "Leaderboard", cmd = "oracle" }, { "Hall of fame", url = cfg.site } },
+          card = "last" }
 end
 
 -- A game from tonight's players' collections that has never (or not for longest) been played.
@@ -428,6 +432,71 @@ local function leaderboard(year)
   return table.concat(lines, "\n")
 end
 
+-- Hall of fame stats for the round display.
+local function showScreen()
+  if not screen then return end   -- firmware without a display API
+  if #plays == 0 then
+    screen{ { id = "hall", kind = "big", icon = "trophy", title = "Hall of fame", value = "No games yet",
+              caption = "log one on the site", color = "quiet" } }
+    return
+  end
+  local cards = {}
+  local year = today():sub(1, 4)
+  local rows, label = standings(year), year
+  if #rows == 0 then rows, label = standings(nil), "all time" end
+  local function rate(r) return r.games > 0 and (100 * r.wins // r.games) or 0 end
+  if #rows > 0 then
+    local lines = {}
+    for i = 2, math.min(3, #rows) do
+      lines[#lines + 1] = ordinal(i) .. ": " .. name(rows[i].id) .. ", " .. rows[i].wins .. " wins"
+    end
+    cards[#cards + 1] = { id = "leader", kind = "big", icon = "trophy", title = "Leading " .. label,
+                          value = name(rows[1].id), caption = rows[1].wins .. " wins in " .. rows[1].games .. " games",
+                          lines = lines, color = "accent" }
+    local items = {}
+    for i = 1, math.min(4, #rows) do
+      local r = rows[i]
+      items[#items + 1] = { ordinal(i) .. " " .. name(r.id), r.wins .. " wins in " .. r.games .. " games", rate(r) .. " %",
+                            i == 1 and "accent" or "quiet" }
+    end
+    cards[#cards + 1] = { id = "table", kind = "list", title = label:sub(1, 1):upper() .. label:sub(2) .. " table", items = items }
+  end
+
+  local last = plays[#plays]
+  local who = {}
+  for _, id in ipairs(last.players) do who[#who + 1] = name(id, last) end
+  cards[#cards + 1] = { id = "last", kind = "big", icon = "game_die", title = "Last game, " .. dateLabel(last.date),
+                        value = last.game, caption = winnerText(last), lines = { table.concat(who, ", ") }, color = "purple" }
+
+  local hot, hotN = nil, 1
+  for _, id in ipairs(sortedKeys(players)) do
+    local n = streak(id, #plays)
+    if n > hotN then hot, hotN = id, n end
+  end
+  if hot then
+    cards[#cards + 1] = { id = "streak", kind = "big", icon = "zap", title = "On a streak", value = name(hot),
+                          caption = hotN .. " wins in a row", color = "warn" }
+  end
+
+  local count, nights, nightCount = {}, {}, 0
+  for _, p in ipairs(plays) do
+    count[p.game] = (count[p.game] or 0) + 1
+    if not nights[p.date] then nights[p.date], nightCount = true, nightCount + 1 end
+  end
+  local top, n = "", 0
+  for _, g in ipairs(sortedKeys(count)) do
+    if count[g] > n then top, n = g, count[g] end
+  end
+  if n > 1 then
+    cards[#cards + 1] = { id = "most", kind = "big", icon = "bar_chart", title = "Most played", value = top,
+                          caption = n .. " times", color = "blue" }
+  end
+  cards[#cards + 1] = { id = "hall", kind = "big", icon = "crystal_ball", title = "Hall of fame", value = #plays .. " games",
+                        caption = "on " .. nightCount .. " game nights", lines = { "since " .. dateLabel(plays[1].date) },
+                        color = "purple" }
+  screen(cards)
+end
+
 M.commands = {
   { "oracle", "orakel, stats, leaderboard, rangliste, hall, odds, score", "this year's table and stats", function()
       local ok, err = loadAll(true)
@@ -460,7 +529,8 @@ function M.check()
       for _, i in ipairs(fresh) do
         lines[#lines + 1] = dateLabel(plays[i].date) .. ": " .. plays[i].game .. " - " .. winnerText(plays[i])
       end
-      notify(#fresh .. " games logged", table.concat(lines, "\n"), "trophy", { { "Leaderboard", cmd = "oracle" } })
+      notify{ title = #fresh .. " games logged", message = table.concat(lines, "\n"), tag = "trophy",
+              buttons = { { "Leaderboard", cmd = "oracle" } }, card = "last" }
       pushes = pushes + 1
     else
       for _, i in ipairs(fresh) do
@@ -477,8 +547,8 @@ function M.check()
     local days = loadDays(now, now)
     local d = days and days[1]
     if d and #d.players >= cfg.minPlayers and (not cfg.onlyMine or isIn(d.players)) then
-      notify("Game night briefing: " .. dateLabel(now), briefing(d, loadCampaigns()), "crystal_ball",
-             { { "Open calendar", url = cfg.site }, { "Leaderboard", cmd = "oracle" } })
+      notify{ title = "Game night briefing: " .. dateLabel(now), message = briefing(d, loadCampaigns()), tag = "crystal_ball",
+              buttons = { { "Open calendar", url = cfg.site }, { "Leaderboard", cmd = "oracle" } }, card = "leader" }
       state.briefed = now
       pushes = pushes + 1
     end
@@ -490,13 +560,15 @@ function M.check()
     local prev = addDays(now, -1):sub(1, 7)
     local text = recap(prev)
     if text ~= "" then
-      notify("Monthly recap: " .. monthName(prev), text, "bar_chart", { { "Leaderboard", cmd = "oracle" } })
+      notify{ title = "Monthly recap: " .. monthName(prev), message = text, tag = "bar_chart",
+              buttons = { { "Leaderboard", cmd = "oracle" } }, card = "table" }
       pushes = pushes + 1
     end
     state.recap = month
   end
 
   remember(state)
+  showScreen()
   status(#plays .. " games in the hall of fame" ..
          (pushes > 0 and (", " .. pushes .. " push" .. (pushes == 1 and "" or "es")) or ""))
 end
