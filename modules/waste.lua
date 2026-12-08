@@ -9,11 +9,13 @@
 --       TRIGGER:-P7D  -> 7 days before, from the reminder hour
 --       TRIGGER:PT8H  -> on the day itself at 08:00
 --     Good for notices such as "Wertstoffhof closed".
+--
+-- On the round display: the next pickup big, then the next dates as a list.
 
 local M = {
   key = "waste",
   name = "Waste collection",
-  version = "1.0.0",
+  version = "1.1.0",
   about = "A reminder the evening before a waste pickup, plus notices like recycling centre closures, from an iCal calendar.",
   order = 20,
   every = 15,
@@ -194,6 +196,51 @@ local function list()
   return table.concat(lines, "\n")
 end
 
+-- A colour per kind of bin, for the display.
+local function binColour(what)
+  local w = what:lower()
+  if w:find("bio") then return "green" end
+  if w:find("papier") or w:find("paper") or w:find("pappe") then return "blue" end
+  if w:find("gelb") or w:find("wertstoff") or w:find("verpack") or w:find("plastic") then return "yellow" end
+  if w:find("rest") then return "grey" end
+  if w:find("glas") then return "ice" end
+  return "accent"
+end
+
+local function whenText(date)
+  local d = daysBetween(today(), date)
+  if d == 0 then return "today" end
+  if d == 1 then return "tomorrow" end
+  return "in " .. d .. " days"
+end
+
+-- The module's screen on the round display.
+local function showScreen()
+  if not screen then return end   -- firmware without a display API
+  local dates = {}
+  for _, e in ipairs(entries) do
+    if not e.alarm and e.date >= today() and dates[#dates] ~= e.date then dates[#dates + 1] = e.date end
+  end
+  if #dates == 0 then
+    screen{ { id = "next", kind = "big", icon = "wastebasket", title = "Next pickup", value = "None",
+              caption = "in the next " .. DAYS_KEPT .. " days" } }
+    return
+  end
+  local first, items = dates[1], {}
+  for i = 1, math.min(4, #dates) do
+    local what = pickupsOn(dates[i])
+    items[#items + 1] = { dateLabel(dates[i]), what, whenText(dates[i]), binColour(what) }
+  end
+  local d = daysBetween(today(), first)
+  local what = pickupsOn(first)
+  screen{
+    { id = "next", kind = "big", icon = "wastebasket", title = "Next pickup",
+      value = d <= 1 and (d == 0 and "Today" or "Tomorrow") or dateLabel(first), caption = what, color = binColour(what),
+      lines = { d == 1 and "Put it out tonight" or d == 0 and "Pickup from 06:00" or whenText(first) } },
+    { id = "dates", kind = "list", title = "Pickups", items = items },
+  }
+end
+
 M.commands = {
   { "waste", "müll, muell, abfall, tonne, bin, trash, wertstoff", "next waste pickups", function()
       if #entries == 0 then
@@ -241,8 +288,8 @@ function M.check()
   -- 1. Pickups tomorrow, from the reminder hour, one combined push.
   local what = pickupsOn(tomorrow)
   if what ~= "" and h >= remindHour and not sent[tomorrow .. "|pickup"] then
-    notify("Tomorrow: " .. what, "Put it out tonight (pickup from 06:00). " .. dateLabel(tomorrow) .. ".",
-           "wastebasket", { { "Next pickups", cmd = "waste" } })
+    notify{ title = "Tomorrow: " .. what, message = "Put it out tonight (pickup from 06:00). " .. dateLabel(tomorrow) .. ".",
+            tag = "wastebasket", buttons = { { "Next pickups", cmd = "waste" } }, card = "next" }
     mark(tomorrow .. "|pickup")
   end
 
@@ -252,7 +299,8 @@ function M.check()
       local at = e.notifyHour < 0 and remindHour or e.notifyHour
       local k = now .. "|" .. e.date .. "|" .. e.what
       if h >= at and not sent[k] then
-        notify(e.what, e.info ~= "" and e.info or dateLabel(e.date), "recycle", { { "Next dates", cmd = "waste" } })
+        notify{ title = e.what, message = e.info ~= "" and e.info or dateLabel(e.date), tag = "recycle",
+                buttons = { { "Next dates", cmd = "waste" } }, card = "dates" }
         mark(k)
       end
     end
@@ -283,6 +331,7 @@ function M.check()
                          or ("no pickups in the next " .. DAYS_KEPT .. " days")
   if pushes > 0 then line = line .. ", " .. pushes .. " reminder" .. (pushes == 1 and "" or "s") .. " sent" end
   status(line)
+  showScreen()
 end
 
 return M

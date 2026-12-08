@@ -88,7 +88,8 @@ Lua variables outside the functions keep their values between checks (until a re
 | `json.decode(text)` / `json.encode(value)` | JSON to Lua tables and back. JSON `null` becomes `nil`. |
 | `firestore.list{ project=, key=, collection=, fields={...} }` | Every document of a public Firestore collection, typed values unwrapped; each has `_id`. Nested fields as `"game.name"`. |
 | `firestore.range{ ..., from="2026-11-01", to="2026-11-30" }` | Documents whose id lies between `from` and `to`. |
-| `notify(title, message, tag, buttons, priority)` | A push to the module's channel(s). Or `notify{ title=, message=, tag=, buttons=, priority= }`. `tag`: an [ntfy emoji name](https://docs.ntfy.sh/emojis/). Up to 3 buttons: `{ "Label", cmd = "command" }` or `{ "Label", url = "https://..." }`. Priority 1-5; 4 and 5 are louder and go out even during quiet hours. |
+| `notify(title, message, tag, buttons, priority)` | A push to the module's channel(s). Or `notify{ title=, message=, tag=, buttons=, priority= }`. `tag`: an [ntfy emoji name](https://docs.ntfy.sh/emojis/). Up to 3 buttons: `{ "Label", cmd = "command" }` or `{ "Label", url = "https://..." }`. Priority 1-5; 4 and 5 are louder and go out even during quiet hours. In the table form, `card = "id"` names the card of the module's screen the push is about: tapping it on the display opens that card. |
+| `screen{ card, ... }` | The module's own screen on the round display (firmware with display support; check `if screen then ... end`). Cards rotate, a few seconds each. Call it at the end of every check with what is current; `screen(nil)` removes it. See "A screen on the display" below. |
 | `status("...")` | One line for the status page and the `status`/`check` replies. |
 | `isNew(id)` | `true` the first time an id is seen, then `false`. Remembers the last 300 ids in flash. |
 | `firstCheck()` | `true` until the module's first successful check. Use it to stay quiet about what already existed. |
@@ -107,6 +108,31 @@ Lua variables outside the functions keep their values between checks (until a re
 | `s3po.version`, `s3po.api`, `s3po.url` | About the firmware. |
 
 Also there: Lua's `string`, `table`, `math`, `utf8` and `coroutine` libraries, and `load` for text. Not there: files (`io`), the operating system (`os`), `require`, and S3-PO's own secrets.
+
+## A screen on the display
+
+With the round display attached, S3-PO shows module screens in turn when nobody touches it (and on its Screens page). A module describes its screen as a list of cards; the firmware draws them, so they look alike and fit the round glass. Three kinds:
+
+```lua
+screen{
+  -- a line chart: big value on top, points oldest first
+  { id = "1145350", kind = "chart", title = "Hades II", value = "41,203", caption = "playing now",
+    points = { 38000, 39500, 41203 }, from = "24 h ago", to = "now", foot = "24 h: 12,300 to 45,010",
+    icon = "video_game", color = "blue" },
+  -- a list of up to 4 rows: { when, what, note, color }
+  { id = "dates", kind = "list", title = "Pickups", items = {
+      { "Tue 1 Dec", "Restmüll", "tomorrow", "grey" },
+      { "Wed 2 Dec", "Papier", "in 2 days", "blue" } } },
+  -- one big thing: icon, small title, big value, caption, up to 3 lines, a foot
+  { id = "next", kind = "big", icon = "game_die", title = "Game night tomorrow", value = "Fri 4 Dec",
+    caption = "17:00 at BB-Spiele", lines = { "Diego, Pany, Max, Lena" }, foot = "4 players", color = "accent" },
+}
+```
+
+- `id`: what `notify{ ..., card = "id" }` points at. Keep it stable (a date, a game id).
+- `icon`: an ntfy tag (as in `notify`), `color`: accent, good, bad, warn, blue, purple, ice, grey.
+- `seconds`: how long this card shows (default: the display setting, 10 s).
+- Up to 12 cards and 12 KB. Text is shortened to fit; emoji are left out.
 
 ## Limits and safety
 
