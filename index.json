@@ -85,12 +85,12 @@
     {
       "key": "waste",
       "name": "Waste collection",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "api": 1,
       "about": "A reminder the evening before a waste pickup, plus notices like recycling centre closures, from an iCal calendar.",
       "file": "modules/waste.lua",
-      "size": 12217,
-      "sha256": "4e1c22f1e823d341dff5788c9b0bdd430405061ec6f7b31b3fc4de58a1ca3dc1"
+      "size": 11547,
+      "sha256": "dc9483f981b5f7dc25a981d6fb1ae38b84db96772bcd7b30830ca7133138b8e5"
     },
     {
       "key": "weather",

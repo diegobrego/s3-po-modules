@@ -10,12 +10,12 @@
 --       TRIGGER:PT8H  -> on the day itself at 08:00
 --     Good for notices such as "Wertstoffhof closed".
 --
--- On the round display: the next pickup big, then the next dates as a list.
+-- On the round display: the day before a pickup, a card with what goes out tomorrow.
 
 local M = {
   key = "waste",
   name = "Waste collection",
-  version = "1.1.0",
+  version = "1.2.0",
   about = "A reminder the evening before a waste pickup, plus notices like recycling centre closures, from an iCal calendar.",
   order = 20,
   every = 15,
@@ -207,37 +207,25 @@ local function binColour(what)
   return "accent"
 end
 
-local function whenText(date)
-  local d = daysBetween(today(), date)
-  if d == 0 then return "today" end
-  if d == 1 then return "tomorrow" end
-  return "in " .. d .. " days"
-end
-
--- The module's screen on the round display.
+-- The module's screen on the round display: only the day before a pickup, so it takes
+-- part in the rotation just when the bins have to go out.
 local function showScreen()
   if not screen then return end   -- firmware without a display API
-  local dates = {}
+  local first
   for _, e in ipairs(entries) do
-    if not e.alarm and e.date >= today() and dates[#dates] ~= e.date then dates[#dates + 1] = e.date end
+    if not e.alarm and e.date >= today() then
+      first = e.date
+      break
+    end
   end
-  if #dates == 0 then
-    screen{ { id = "next", kind = "big", icon = "wastebasket", title = "Next pickup", value = "None",
-              caption = "in the next " .. DAYS_KEPT .. " days" } }
+  if not first or daysBetween(today(), first) ~= 1 then
+    screen(nil)
     return
   end
-  local first, items = dates[1], {}
-  for i = 1, math.min(4, #dates) do
-    local what = pickupsOn(dates[i])
-    items[#items + 1] = { dateLabel(dates[i]), what, whenText(dates[i]), binColour(what) }
-  end
-  local d = daysBetween(today(), first)
   local what = pickupsOn(first)
   screen{
-    { id = "next", kind = "big", icon = "wastebasket", title = "Next pickup",
-      value = d <= 1 and (d == 0 and "Today" or "Tomorrow") or dateLabel(first), caption = what, color = binColour(what),
-      lines = { d == 1 and "Put it out tonight" or d == 0 and "Pickup from 06:00" or whenText(first) } },
-    { id = "dates", kind = "list", title = "Pickups", items = items },
+    { id = "next", kind = "big", icon = "wastebasket", title = "Next pickup", value = "Tomorrow", caption = what,
+      color = binColour(what), lines = { "Put it out tonight" } },
   }
 end
 
@@ -300,7 +288,7 @@ function M.check()
       local k = now .. "|" .. e.date .. "|" .. e.what
       if h >= at and not sent[k] then
         notify{ title = e.what, message = e.info ~= "" and e.info or dateLabel(e.date), tag = "recycle",
-                buttons = { { "Next dates", cmd = "waste" } }, card = "dates" }
+                buttons = { { "Next dates", cmd = "waste" } } }
         mark(k)
       end
     end
