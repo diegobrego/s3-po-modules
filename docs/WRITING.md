@@ -25,7 +25,7 @@ local M = {
   order = 50,                  -- position on the settings page, lower = higher up (default 100)
   startOff = true,             -- optional: switched off until someone turns it on
   sendTo = "both",             -- optional: "main" (default), "second" or "both"
-  api = 1,                     -- optional: the S3-PO API version it needs
+  api = 1,                     -- optional: the S3-PO API version it needs (see "API versions")
   settings = { ... },
 }
 M.commands = { ... }
@@ -86,10 +86,11 @@ Lua variables outside the functions keep their values between checks (until a re
 | --- | --- |
 | `http.get(url)` | Body as a string, or `nil, "HTTP 503"`. Time spent waiting doesn't count against the time limit. |
 | `http.post(url, body [, contentType])` | The same for POST (default `application/json`). |
+| `imap.open(host [, port])` | API 3. A connection to a mail server (IMAP over TLS, port 993 by default; the server's certificate is checked), or `nil, "why"`. Then `c:login(user, password)` (`true`, or `nil, "why"`), `c:command("UID SEARCH UNSEEN")` (the reply: untagged lines with CRLF, literals inline; or `nil, "the server's NO/BAD"`), `c:close()`. At most 2 open at once; what's still open when the check ends is closed then. See `mail.lua`. |
 | `json.decode(text)` / `json.encode(value)` | JSON to Lua tables and back. JSON `null` becomes `nil`. |
 | `firestore.list{ project=, key=, collection=, fields={...} }` | Every document of a public Firestore collection, typed values unwrapped; each has `_id`. Nested fields as `"game.name"`. |
 | `firestore.range{ ..., from="2026-11-01", to="2026-11-30" }` | Documents whose id lies between `from` and `to`. |
-| `notify(title, message, tag, buttons, priority)` | A push to the module's channel(s). Or `notify{ title=, message=, tag=, buttons=, priority= }`. `tag`: an [ntfy emoji name](https://docs.ntfy.sh/emojis/). Up to 3 buttons: `{ "Label", cmd = "command" }` or `{ "Label", url = "https://..." }`. Priority 1-5; 4 and 5 are louder and go out even during quiet hours. In the table form, `card = "id"` names the card of the module's screen the push is about: tapping it on the display opens that card. |
+| `notify(title, message, tag, buttons, priority)` | A push to the module's channel(s). Or `notify{ title=, message=, tag=, buttons=, priority= }`. `tag`: an [ntfy emoji name](https://docs.ntfy.sh/emojis/). Up to 3 buttons: `{ "Label", cmd = "command" }` or `{ "Label", url = "https://..." }`. Priority 1-5; 4 and 5 are louder and go out even during quiet hours. In the table form, `card = "id"` names the card of the module's screen the push is about: tapping it on the display opens that card, and `effect = "letter"` (API 3) brings the popup in with a letter that flies across the display first (about 3 seconds; a tap skips it). |
 | `screen{ card, ... }` | The module's own screen on the round display (firmware with display support; check `if screen then ... end`). Cards rotate, a few seconds each. Call it at the end of every check with what is current; `screen(nil)` removes it. See "A screen on the display" below. |
 | `status("...")` | One line for the status page and the `status`/`check` replies. |
 | `isNew(id)` | `true` the first time an id is seen, then `false`. Remembers the last 300 ids in flash. |
@@ -135,6 +136,16 @@ screen{
 - `icon`: an ntfy tag (as in `notify`), `color`: accent, good, bad, warn, blue, purple, ice, grey.
 - `seconds`: how long this card shows (default: the display setting, 10 s).
 - Up to 12 cards and 12 KB. Text is shortened to fit; emoji are left out.
+
+## API versions
+
+`api` says which firmware a module needs; older firmware refuses to install it with a clear message instead of failing later. Leave it out for API 1.
+
+| API | Firmware | Adds |
+| --- | --- | --- |
+| 1 | all | everything not listed below |
+| 2 | 0.3.1 | `saveFile()`, file settings people can download (`file = "name.csv"`) |
+| 3 | 0.5.0 | `imap.open()`, `notify{ effect = "letter" }` |
 
 ## Limits and safety
 
