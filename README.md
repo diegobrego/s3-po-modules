@@ -13,6 +13,7 @@ Each module is one Lua script. S3-PO lists this catalog on its **Modules** page;
 | **Fuel prices** (`fuel`) | Prices in Germany (Tankerkönig) and Austria (E-Control), with a push when a station drops to your limit |
 | **Zelda concerts** (`zelda`) | A push when the Zelda 40th Anniversary Concert tour adds a date in your countries, and when its tickets change |
 | **Nintendo Store stock** (`nstore`) | Watches a product on the Nintendo Store (set up for the Zelda Edition Pro Controller) and pushes, loudly, the moment it can be bought. Also tells you when the store opens a waiting room |
+| **Email** (`mail`) | Who wrote and what about when a new email arrives, for up to 4 accounts (IMAP: Gmail, GMX, web.de, iCloud, ...). A letter flies across the round display first. Spam stays out; senders you mute too; social networks and promotions only if you want them. Needs firmware 0.5.0 |
 | **Crypto price** (`crypto`) | Watches a coin on CoinGecko (bitcoin, ethereum, ... or BTC, ETH) and pushes when it rises above or falls below your thresholds, or moves a lot in 24 hours |
 | **Birthdays** (`birthday`) | A birthday list you keep from your phone (`birthday Anna 24.03.1990`) or as a CSV file on your PC, with a reminder a week before and one on the day |
 | **Steam games** (`steam`) | Follows several Steam games by app ID: current player counts (`steam` command, status, optional push above a number or at a new record), and a push for each new review, with filters for positive/negative, language and hours played |

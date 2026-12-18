@@ -23,6 +23,16 @@
       "sha256": "aca40cfc61679ebe62081bd03f84b60f4731d80abff4e84d0cabb0eb5579b2b7"
     },
     {
+      "key": "mail",
+      "name": "Email",
+      "version": "1.0.0",
+      "api": 3,
+      "about": "Shows who wrote and what about when a new email arrives, for up to 4 accounts (IMAP), with a letter flying across the display. No spam; social, promotions and the like only if you want them.",
+      "file": "modules/mail.lua",
+      "size": 21374,
+      "sha256": "c1071c21dfff27a2136a04882ab0d59b6ba1d95df2a1d142461072671986c731"
+    },
+    {
       "key": "fuel",
       "name": "Fuel prices",
       "version": "1.1.0",

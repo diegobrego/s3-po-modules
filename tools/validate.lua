@@ -43,7 +43,7 @@ local function sandbox(file, values)
     rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select, setmetatable = setmetatable,
     getmetatable = getmetatable, tonumber = tonumber, tostring = tostring, type = type, xpcall = xpcall,
     string = string, table = table, math = math, utf8 = utf8, coroutine = coroutine,
-    s3po = { version = "validator", api = 2, url = "http://s3po.local" },
+    s3po = { version = "validator", api = 3, url = "http://s3po.local" },
   }
   local function onlyInCheck(name)
     return function() error(name .. "() works only inside check() or a command", 2) end
@@ -63,6 +63,7 @@ local function sandbox(file, values)
   env.urlEncode = function(s) return s end
   env.http = { get = onlyInCheck("http.get"), post = onlyInCheck("http.post") }
   env.firestore = { list = onlyInCheck("firestore.list"), range = onlyInCheck("firestore.range") }
+  env.imap = { open = onlyInCheck("imap.open") }
   env.json = { decode = function() return nil, "not in the validator" end, encode = function() return "{}" end }
   env.cfg = setmetatable({}, {
     __index = function(_, k)
@@ -101,7 +102,7 @@ for _, path in ipairs(arg) do
     if type(M.name) ~= "string" or M.name == "" then fail(file, "`name` is missing") end
     if type(M.version) ~= "string" or not M.version:match("^%d+%.%d+") then fail(file, "`version` must look like \"1.0.0\"") end
     if type(M.about) ~= "string" or M.about == "" then fail(file, "`about` is missing (one sentence for the store)") end
-    if (M.api or 1) > 2 then fail(file, "`api` is newer than this validator knows") end
+    if (M.api or 1) > 3 then fail(file, "`api` is newer than this validator knows") end
     if type(M.check) ~= "function" then fail(file, "there is no check function") end
     for _, f in ipairs({ "every", "minEvery", "order" }) do
       if M[f] ~= nil and math.type(M[f]) ~= "integer" then fail(file, "`" .. f .. "` must be a whole number") end
